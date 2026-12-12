@@ -375,7 +375,7 @@ namespace RBX_Alt_Manager.Forms
             this.SettingsTC.Location = new System.Drawing.Point(0, 0);
             this.SettingsTC.Name = "SettingsTC";
             this.SettingsTC.SelectedIndex = 0;
-            this.SettingsTC.Size = new System.Drawing.Size(317, 369);
+            this.SettingsTC.Size = new System.Drawing.Size(440, 480);
             this.SettingsTC.TabIndex = 18;
             // 
             // GeneralTab
@@ -723,9 +723,9 @@ namespace RBX_Alt_Manager.Forms
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(317, 369);
+            this.ClientSize = new System.Drawing.Size(440, 480);
             this.Controls.Add(this.SettingsTC);
-            this.MinimumSize = new System.Drawing.Size(333, 408);
+            this.MinimumSize = new System.Drawing.Size(456, 519);
             this.Name = "SettingsForm";
             this.ShowIcon = false;
             this.Text = "Settings";
