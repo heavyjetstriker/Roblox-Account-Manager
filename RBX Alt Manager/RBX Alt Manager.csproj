@@ -462,6 +462,9 @@
     <Compile Include="AccountManager.Designer.cs">
       <DependentUpon>AccountManager.cs</DependentUpon>
     </Compile>
+    <Compile Include="AccountManager.Tabs.cs">
+      <DependentUpon>AccountManager.cs</DependentUpon>
+    </Compile>
     <Compile Include="Forms\AccountUtils.cs">
       <SubType>Form</SubType>
     </Compile>

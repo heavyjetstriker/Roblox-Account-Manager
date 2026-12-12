@@ -165,6 +165,7 @@ namespace RBX_Alt_Manager
             if (!AccountControl.Exists("NexusPort")) AccountControl.Set("NexusPort", "5242");
 
             InitializeComponent();
+            SetupAccountTabs(); // personal fork: account tabs (AccountManager.Tabs.cs)
             this.Rescale();
 
             AccountsList = new List<Account>();
@@ -249,6 +250,8 @@ namespace RBX_Alt_Manager
             {
                 AccountsView.BuildList();
                 if (AccountsView.ShowGroups) AccountsView.BuildGroups();
+
+                SyncTabs();
 
                 if (obj != null)
                 {
@@ -588,6 +591,8 @@ namespace RBX_Alt_Manager
                 }
                 else
                 {
+                    if (CurrentTabGroup != null) account.Group = CurrentTabGroup; // new accounts go into the tab you're looking at
+
                     AccountsList.Add(account);
 
                     Instance.RefreshView(account);
@@ -849,6 +854,8 @@ namespace RBX_Alt_Manager
 
             ControlForm?.ApplyTheme();
             SettingsForm?.ApplyTheme();
+
+            StyleTabButtons(); // Controls.ApplyTheme resets the selected tab's highlight
         }
 
         private async void LoadRecentGames()
@@ -1906,19 +1913,23 @@ namespace RBX_Alt_Manager
         {
             if (e.TargetModel == null || e.SourceModels.Count == 0) return;
 
-            Account droppedOn = e.TargetModel as Account;
+            if (!(e.TargetModel is Account droppedOn)) return;
 
-            int Index = e.DropTargetIndex;
+            List<Account> Dragged = e.SourceModels.OfType<Account>().Where(acc => acc != droppedOn).ToList();
 
-            for (int i = e.SourceModels.Count; i > 0; i--)
+            if (Dragged.Count == 0) return;
+
+            // Work out the position from the real list instead of e.DropTargetIndex, which is the index in the (possibly filtered by tab) view
+            foreach (Account dragged in Dragged)
             {
-                if (!(e.SourceModels[i - 1] is Account dragged)) continue;
-
                 dragged.Group = droppedOn.Group;
-
                 AccountsList.Remove(dragged);
-                AccountsList.Insert(Index, dragged);
             }
+
+            int Index = AccountsList.IndexOf(droppedOn);
+            if (e.DropTargetLocation == DropTargetLocation.BelowItem) Index++;
+
+            AccountsList.InsertRange(Math.Max(0, Math.Min(Index, AccountsList.Count)), Dragged);
 
             RefreshView(e.SourceModels[e.SourceModels.Count - 1]);
             SaveAccounts();
