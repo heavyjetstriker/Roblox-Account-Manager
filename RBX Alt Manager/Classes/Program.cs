@@ -1,5 +1,6 @@
 ﻿using log4net;
 using Microsoft.Win32;
+using RBX_Alt_Manager.Classes;
 using RBX_Alt_Manager.Properties;
 using System;
 using System.Diagnostics;
@@ -57,6 +58,9 @@ namespace RBX_Alt_Manager
         [STAThread]
         static void Main(params string[] Arguments)
         {
+            if (Arguments.Length > 0 && Arguments[0] == "-resetNvidiaBase") // elevated helper started by FFlagsProfile
+                Environment.Exit(FFlagsProfile.ResetBaseProfile());
+
             int Stupid = 1337;
 
             try
