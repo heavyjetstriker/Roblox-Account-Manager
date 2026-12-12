@@ -369,6 +369,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Classes\Account.cs" />
+    <Compile Include="Classes\FFlagsProfile.cs" />
     <Compile Include="Classes\AccountRenderer.cs">
       <SubType>Component</SubType>
     </Compile>
