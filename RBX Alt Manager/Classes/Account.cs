@@ -107,7 +107,43 @@ namespace RBX_Alt_Manager
             }
         }
 
-        public RestRequest MakeRequest(string url, Method method = Method.Get) => new RestRequest(url, method).AddCookie(".ROBLOSECURITY", SecurityToken, "/", ".roblox.com");
+        public RestRequest MakeRequest(string url, Method method = Method.Get)
+        {
+            RestRequest request = new RestRequest(url, method).AddCookie(".ROBLOSECURITY", SecurityToken, "/", ".roblox.com");
+
+            request.OnAfterRequest = response => { SaveRotatedCookie(response); return default; };
+
+            return request;
+        }
+
+        /// <summary>
+        /// Roblox now rotates .ROBLOSECURITY: a response can carry a Set-Cookie with a new value, and the old one
+        /// stops working later. Keep the new value and save it, or the account gets "signed out" after a relaunch.
+        /// </summary>
+        private void SaveRotatedCookie(System.Net.Http.HttpResponseMessage response)
+        {
+            try
+            {
+                if (!response.Headers.TryGetValues("Set-Cookie", out var headers)) return;
+
+                foreach (string header in headers)
+                {
+                    if (!header.StartsWith(".ROBLOSECURITY=", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    string value = header.Substring(".ROBLOSECURITY=".Length);
+                    int end = value.IndexOf(';');
+                    if (end >= 0) value = value.Substring(0, end);
+                    value = value.Trim();
+
+                    if (string.IsNullOrEmpty(value) || value == SecurityToken) continue; // empty value = Roblox clearing it, ignore
+
+                    SecurityToken = value;
+                    Program.Logger.Info($"Roblox rotated the login cookie for {Username}, saved the new one");
+                    AccountManager.SaveAccounts(true);
+                }
+            }
+            catch (Exception x) { Program.Logger.Error($"Failed to save rotated cookie: {x}"); }
+        }
 
         public bool GetAuthTicket(out string Ticket)
         {
