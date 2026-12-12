@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using RBX_Alt_Manager.Classes;
 
 namespace RBX_Alt_Manager.Forms
 {
@@ -18,6 +19,7 @@ namespace RBX_Alt_Manager.Forms
             AccountManager.SetDarkBar(Handle);
 
             InitializeComponent();
+            BuildCustomizationTab(); // personal fork (SettingsForm.Customization.cs)
             this.Rescale();
         }
 
@@ -67,9 +69,12 @@ namespace RBX_Alt_Manager.Forms
                 StartOnPCStartup.Checked = true;
             }
 
+            LoadCustomizationValues();
+
             SettingsLoaded = true;
 
             ApplyTheme();
+            Customization.HookButtonAnimations(this);
         }
 
         private void SettingsForm_FormClosing(object sender, FormClosingEventArgs e)
@@ -373,6 +378,7 @@ namespace RBX_Alt_Manager.Forms
             ForeColor = ThemeEditor.FormsForeground;
 
             ApplyTheme(Controls);
+            ThemeCustomizationControls(Controls);
         }
 
         public void ApplyTheme(Control.ControlCollection _Controls)

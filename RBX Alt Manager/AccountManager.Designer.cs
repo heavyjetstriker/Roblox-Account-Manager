@@ -69,7 +69,9 @@ namespace RBX_Alt_Manager
             this.copySecurityTokenToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.copyRbxplayerLinkToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.copyAppLinkToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.HideUsernamesCheckbox = new System.Windows.Forms.CheckBox();
+            this.FFlagsCheckbox = new System.Windows.Forms.CheckBox();
+            this.FFlagsMenu = new System.Windows.Forms.ContextMenuStrip();
+            this.FFlagsPathsMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.BrowserButton = new System.Windows.Forms.Button();
             this.ArgumentsB = new System.Windows.Forms.Button();
             this.CurrentPlace = new System.Windows.Forms.Label();
@@ -447,17 +449,21 @@ namespace RBX_Alt_Manager
             this.copyAppLinkToolStripMenuItem.Text = "Copy App Link";
             this.copyAppLinkToolStripMenuItem.Click += new System.EventHandler(this.copyAppLinkToolStripMenuItem_Click);
             // 
-            // HideUsernamesCheckbox
+            // FFlagsCheckbox
             // 
-            this.HideUsernamesCheckbox.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
-            this.HideUsernamesCheckbox.AutoSize = true;
-            this.HideUsernamesCheckbox.Location = new System.Drawing.Point(215, 270);
-            this.HideUsernamesCheckbox.Name = "HideUsernamesCheckbox";
-            this.HideUsernamesCheckbox.Size = new System.Drawing.Size(104, 17);
-            this.HideUsernamesCheckbox.TabIndex = 16;
-            this.HideUsernamesCheckbox.Text = "Hide Usernames";
-            this.HideUsernamesCheckbox.UseVisualStyleBackColor = true;
-            this.HideUsernamesCheckbox.CheckedChanged += new System.EventHandler(this.HideUsernamesCheckbox_CheckedChanged);
+            this.FFlagsCheckbox.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+            this.FFlagsCheckbox.AutoSize = true;
+            this.FFlagsCheckbox.Location = new System.Drawing.Point(215, 270);
+            this.FFlagsCheckbox.Name = "FFlagsCheckbox";
+            this.FFlagsCheckbox.Size = new System.Drawing.Size(56, 17);
+            this.FFlagsCheckbox.TabIndex = 16;
+            this.FFlagsCheckbox.Text = "FFlags";
+            this.FFlagsCheckbox.ContextMenuStrip = this.FFlagsMenu;
+            this.FFlagsMenu.Items.Add(this.FFlagsPathsMenuItem);
+            this.FFlagsPathsMenuItem.Text = "Set FFlags paths...";
+            this.FFlagsPathsMenuItem.Click += new System.EventHandler(this.FFlagsPathsMenuItem_Click);
+            this.FFlagsCheckbox.UseVisualStyleBackColor = true;
+            this.FFlagsCheckbox.CheckedChanged += new System.EventHandler(this.FFlagsCheckbox_CheckedChanged);
             // 
             // BrowserButton
             // 
@@ -765,7 +771,7 @@ namespace RBX_Alt_Manager
             this.HistoryIcon.SizeMode = System.Windows.Forms.PictureBoxSizeMode.Zoom;
             this.HistoryIcon.TabIndex = 1003;
             this.HistoryIcon.TabStop = false;
-            this.HistoryIcon.MouseHover += new System.EventHandler(this.HistoryIcon_MouseHover);
+            this.HistoryIcon.Click += new System.EventHandler(this.HistoryIcon_MouseHover);
             // 
             // PasswordPanel
             // 
@@ -1070,7 +1076,7 @@ namespace RBX_Alt_Manager
             this.Controls.Add(this.CurrentPlace);
             this.Controls.Add(this.ArgumentsB);
             this.Controls.Add(this.BrowserButton);
-            this.Controls.Add(this.HideUsernamesCheckbox);
+            this.Controls.Add(this.FFlagsCheckbox);
             this.Controls.Add(this.ServerList);
             this.Controls.Add(this.LabelUserID);
             this.Controls.Add(this.UserID);
@@ -1133,7 +1139,9 @@ namespace RBX_Alt_Manager
         private System.Windows.Forms.ToolStripMenuItem addAccountsToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem removeAccountToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem infoToolStripMenuItem;
-        private System.Windows.Forms.CheckBox HideUsernamesCheckbox;
+        private System.Windows.Forms.CheckBox FFlagsCheckbox;
+        private System.Windows.Forms.ContextMenuStrip FFlagsMenu;
+        private System.Windows.Forms.ToolStripMenuItem FFlagsPathsMenuItem;
         private System.Windows.Forms.ToolStripMenuItem getAuthenticationTicketToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem copyRbxplayerLinkToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem copyUsernameToolStripMenuItem;
