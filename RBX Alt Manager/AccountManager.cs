@@ -252,6 +252,7 @@ namespace RBX_Alt_Manager
                 if (AccountsView.ShowGroups) AccountsView.BuildGroups();
 
                 SyncTabs();
+                LoadMissingAvatars();
 
                 if (obj != null)
                 {
@@ -675,6 +676,7 @@ namespace RBX_Alt_Manager
                 ResetEncryption();
 
             ApplyTheme();
+            SetupCustomization(); // personal fork: Settings > Customization (AccountManager.Customization.cs)
 
             RGForm.RecentGameSelected += (sender, e) => { PlaceID.Text = e.Game.Details?.placeId.ToString(); };
 
@@ -855,6 +857,8 @@ namespace RBX_Alt_Manager
             SettingsForm?.ApplyTheme();
 
             StyleTabButtons(); // Controls.ApplyTheme resets the selected tab's highlight
+
+            if (BackgroundResizeTimer != null) RenderBackground(); // re-blend the background image with the new colors
         }
 
         private async void LoadRecentGames()

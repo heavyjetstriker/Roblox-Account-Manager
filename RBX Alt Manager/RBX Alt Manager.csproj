@@ -370,6 +370,7 @@
   <ItemGroup>
     <Compile Include="Classes\Account.cs" />
     <Compile Include="Classes\FFlagsProfile.cs" />
+    <Compile Include="Classes\Customization.cs" />
     <Compile Include="Classes\AccountRenderer.cs">
       <SubType>Component</SubType>
     </Compile>
@@ -462,6 +463,12 @@
     </Compile>
     <Compile Include="AccountManager.Designer.cs">
       <DependentUpon>AccountManager.cs</DependentUpon>
+    </Compile>
+    <Compile Include="AccountManager.Customization.cs">
+      <DependentUpon>AccountManager.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\SettingsForm.Customization.cs">
+      <DependentUpon>SettingsForm.cs</DependentUpon>
     </Compile>
     <Compile Include="AccountManager.Tabs.cs">
       <DependentUpon>AccountManager.cs</DependentUpon>
