@@ -164,8 +164,17 @@ namespace RBX_Alt_Manager
                 return true;
             }
 
+            // personal fork: remember why it failed so the error box can show it
+            string Body = response.Content ?? response.ErrorMessage ?? "";
+            if (Body.Length > 300) Body = Body.Substring(0, 300);
+            string Cookie = SecurityToken ?? "";
+            LastAuthTicketError = $"HTTP {(int)response.StatusCode} {response.StatusCode}: {Body}\nCookie length: {Cookie.Length}, starts with: {(Cookie.Length > 12 ? Cookie.Substring(0, 12) : Cookie)}, has spaces/newlines: {Cookie.Any(char.IsWhiteSpace)}";
+            Program.Logger.Error($"Auth ticket failed for {Username}: {LastAuthTicketError}");
+
             return false;
         }
+
+        [JsonIgnore] public string LastAuthTicketError = "";
 
         public bool GetCSRFToken(out string Result)
         {
@@ -712,7 +721,7 @@ namespace RBX_Alt_Manager
                 }
             }
             else
-                return "ERROR: Invalid Authentication Ticket, re-add the account or try again\n(Failed to get Authentication Ticket, Roblox has probably signed you out)";
+                return "ERROR: Invalid Authentication Ticket, re-add the account or try again\n(Failed to get Authentication Ticket, Roblox has probably signed you out)\n\nDetails: " + LastAuthTicketError;
         }
 
         public async void AdjustWindowPosition()
