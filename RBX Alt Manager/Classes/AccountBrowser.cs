@@ -1,93 +1,178 @@
 ﻿using CefSharp;
 using CefSharp.WinForms;
 using Newtonsoft.Json.Linq;
-using PuppeteerExtraSharp;
-using PuppeteerExtraSharp.Plugins.ExtraStealth;
-using PuppeteerSharp;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Numerics;
-using System.Text.RegularExpressions;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using WebSocketSharp;
 using Yove.Proxy;
 
 namespace RBX_Alt_Manager.Classes
 {
+    /// <summary>
+    /// Launches the installed Firefox through geckodriver (W3C WebDriver over plain HTTP).
+    /// geckodriver is downloaded once into the "geckodriver" folder next to the exe.
+    /// </summary>
     internal class AccountBrowser
     {
-        public static BrowserFetcher Fetcher = new BrowserFetcher(Product.Chrome);
+        private const string GeckoVersion = "0.35.0";
 
         private static Dictionary<int, Vector2> ScreenGrid;
+        private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        private static readonly string GeckoFolder = Path.Combine(Environment.CurrentDirectory, "geckodriver");
+        private static readonly string GeckoExe = Path.Combine(GeckoFolder, "geckodriver.exe");
 
-        private readonly Dictionary<string, string> Images = new Dictionary<string, string>();
-        private readonly HashSet<string> Solved = new HashSet<string>();
         private ProxyClient Proxy = null;
+        private Process Driver;
+        private string BaseUrl, SessionId;
         private string Password;
+        private bool Closed;
 
-        public Browser browser;
-        public Page page;
         public Vector2 Size = new Vector2(880, 740), Position;
         public int Index = -1;
 
         public AccountBrowser() { }
 
-        public AccountBrowser(Account account, string Url = null, string Script = null, Func<Page, Task> PostNavigation = null)
+        public AccountBrowser(Account account, string Url = null, string Script = null, Func<AccountBrowser, Task> PostNavigation = null)
         {
-            _ = LaunchBrowser(Url ?? string.Empty, Script: Script, PostNavigation: PostNavigation, PostPageCreation: () => page.SetCookieAsync(new CookieParam
+            _ = LaunchSafely(Url ?? string.Empty, Script, PostNavigation, async () =>
             {
-                Name = ".ROBLOSECURITY",
-                Domain = ".roblox.com",
-                Expires = (DateTime.Now.AddYears(1) - DateTime.MinValue).TotalSeconds,
-                HttpOnly = true,
-                Secure = true,
-                Url = "https://roblox.com",
-                Value = account.SecurityToken
-            }));
+                // A cookie can only be set while on the domain, so load a tiny roblox.com page first.
+                await Navigate("https://www.roblox.com/robots.txt");
+                await Command("POST", "cookie", new JObject
+                {
+                    ["cookie"] = new JObject
+                    {
+                        ["name"] = ".ROBLOSECURITY",
+                        ["value"] = account.SecurityToken,
+                        ["domain"] = ".roblox.com",
+                        ["path"] = "/",
+                        ["secure"] = true,
+                        ["httpOnly"] = true,
+                        ["expiry"] = DateTimeOffset.UtcNow.AddYears(1).ToUnixTimeSeconds()
+                    }
+                });
+            });
         }
 
-        public async Task LaunchBrowser(string Url = "https://roblox.com/", Func<Task> PostPageCreation = null, Func<Page, Task> PostNavigation = null, string Script = null, string[] Arguments = null)
+        private async Task LaunchSafely(string Url, string Script, Func<AccountBrowser, Task> PostNavigation, Func<Task> PostPageCreation)
+        {
+            try { await LaunchBrowser(Url, PostPageCreation, PostNavigation, Script); }
+            catch (Exception ex)
+            {
+                Program.Logger.Error($"[Firefox] Failed to open browser: {ex}");
+                MessageBox.Show($"Couldn't open Firefox:\n\n{ex.Message}", "Open Browser", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        // Clean up geckodriver once the user closes the Firefox window.
+        private async Task WatchWindow()
+        {
+            while (!Closed)
+            {
+                await Task.Delay(3000);
+
+                try { await Command("GET", "window"); } catch { Close(); }
+            }
+        }
+
+        public static string FindFirefox()
+        {
+            string[] Candidates =
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Mozilla Firefox", "firefox.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Mozilla Firefox", "firefox.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Mozilla Firefox", "firefox.exe"),
+                @"C:\Program Files\Mozilla Firefox\firefox.exe"
+            };
+
+            return Candidates.FirstOrDefault(File.Exists);
+        }
+
+        private static async Task EnsureGeckoDriver()
+        {
+            if (File.Exists(GeckoExe)) return;
+
+            string Arch = Environment.Is64BitOperatingSystem ? "win64" : "win32";
+            string Url = $"https://github.com/mozilla/geckodriver/releases/download/v{GeckoVersion}/geckodriver-v{GeckoVersion}-{Arch}.zip";
+            string Zip = Path.GetTempFileName();
+
+            File.WriteAllBytes(Zip, await Http.GetByteArrayAsync(Url));
+
+            Directory.CreateDirectory(GeckoFolder);
+            using (var Archive = ZipFile.OpenRead(Zip))
+                Archive.GetEntry("geckodriver.exe").ExtractToFile(GeckoExe, true);
+
+            File.Delete(Zip);
+        }
+
+        private static int FreePort()
+        {
+            var Listener = new TcpListener(IPAddress.Loopback, 0);
+
+            Listener.Start();
+            int Port = ((IPEndPoint)Listener.LocalEndpoint).Port;
+            Listener.Stop();
+
+            return Port;
+        }
+
+        private async Task<JToken> Command(string Method, string Path, JObject Body = null)
+        {
+            string Url = Path == "session" ? BaseUrl + "/session" : $"{BaseUrl}/session/{SessionId}" + (Path == "" ? "" : "/" + Path);
+
+            var Request = new HttpRequestMessage(new HttpMethod(Method), Url);
+            if (Method == "POST") Request.Content = new StringContent((Body ?? new JObject()).ToString(), Encoding.UTF8, "application/json");
+
+            var Response = await Http.SendAsync(Request);
+            var Json = JObject.Parse(await Response.Content.ReadAsStringAsync());
+
+            if (!Response.IsSuccessStatusCode) throw new Exception(Json["value"]?["message"]?.ToString() ?? "WebDriver error");
+
+            return Json["value"];
+        }
+
+        private Task Navigate(string Url) => Command("POST", "url", new JObject { ["url"] = Url });
+
+        public async Task<JToken> Execute(string Script, params object[] Args) =>
+            await Command("POST", "execute/sync", new JObject { ["script"] = Script, ["args"] = new JArray(Args) });
+
+        public async Task LaunchBrowser(string Url = "https://roblox.com/", Func<Task> PostPageCreation = null, Func<AccountBrowser, Task> PostNavigation = null, string Script = null, string[] Arguments = null)
         {
             if (string.IsNullOrEmpty(Url)) Url = "https://roblox.com/";
+
+            string Firefox = FindFirefox();
+
+            if (Firefox == null) throw new FileNotFoundException("Firefox is not installed. Install it from https://www.mozilla.org/firefox/ and try again.");
+
+            await EnsureGeckoDriver();
 
             if (Position != null && Index >= 0 && ScreenGrid != null && ScreenGrid.Count > 0)
                 Position = ScreenGrid[Index % (ScreenGrid.Count - 1)];
             else
                 Position = new Vector2(Screen.PrimaryScreen.WorkingArea.Width / 2 - (Size.X / 2), Screen.PrimaryScreen.WorkingArea.Height / 2 - (Size.Y / 2));
 
-            List<string> Args = new List<string>(Arguments ?? new string[] { "--disable-web-security" });
-
-            string ExtensionPath = Path.Combine(Environment.CurrentDirectory, "extension");
-            string ConfigPath = Path.Combine(Environment.CurrentDirectory, "BrowserConfig.json");
-            BrowserConfig Config = null;
-
-            if (Directory.Exists(ExtensionPath))
-                Args.AddRange(new string[] { $@"--disable-extensions-except=""{ExtensionPath}""", $@"--load-extension=""{ExtensionPath}""" });
-            if (File.Exists(ConfigPath))
-                File.ReadAllText(ConfigPath).TryParseJson(out Config);
-
-            if (Config?.CustomArguments != null) Args.AddRange(Config.CustomArguments);
-
-            if (Arguments == null)
-                Args.AddRange(new string[] { $"--window-size=\"{(int)Size.X},{(int)Size.Y}\"", $"--window-position=\"{(int)Position.X},{(int)Position.Y}\"" });
+            var Prefs = new JObject();
 
             string ProxiesPath = Path.Combine(Environment.CurrentDirectory, "proxies.txt");
-            string ProxyString = string.Empty, Username = string.Empty, Password = string.Empty;
+            string ProxyString = string.Empty, Username = string.Empty, ProxyPassword = string.Empty;
+            ProxyType Protocol = ProxyType.Http;
 
             if (AccountManager.General.Get<bool>("UseProxies") && File.Exists(ProxiesPath))
             { // Format: [optional protocol://]ip:port@user:pass / socks5://1.2.3.4:999@user:pass
                 Random Rng = new Random();
                 int Timeout = AccountManager.General.Exists("ProxyTimeout") ? AccountManager.General.Get<int>("ProxyTimeout") : 3000;
                 int Limit = AccountManager.General.Exists("ProxyTestLimit") ? AccountManager.General.Get<int>("ProxyTestLimit") : 10;
-                List<string> Proxies = File.ReadAllLines(ProxiesPath).ToList();
-
-                Proxies.OrderBy(x => Rng.Next());
+                List<string> Proxies = File.ReadAllLines(ProxiesPath).OrderBy(x => Rng.Next()).ToList();
 
                 for (int i = 0; i < Limit; i++)
                 {
@@ -108,17 +193,17 @@ namespace RBX_Alt_Manager.Classes
 
                         ProxyString = ProxyString.Substring(0, ProxyString.IndexOf('@'));
                         Username = Combo.Substring(0, Combo.IndexOf(':'));
-                        Password = Combo.Substring(Combo.IndexOf(':') + 1);
+                        ProxyPassword = Combo.Substring(Combo.IndexOf(':') + 1);
                     }
 
-                    ProxyType Protocol = ProxyType.Http;
+                    Protocol = ProxyType.Http;
 
                     if (ProxyString.StartsWith("socks5://"))
                         Protocol = ProxyType.Socks5;
                     else if (ProxyString.StartsWith("socks4://"))
                         Protocol = ProxyType.Socks4;
 
-                    Proxy = new ProxyClient(ProxyUrl.Host, ProxyUrl.Port, Username, Password, Protocol);
+                    Proxy = new ProxyClient(ProxyUrl.Host, ProxyUrl.Port, Username, ProxyPassword, Protocol);
 
                     using (var Handler = new HttpClientHandler() { Proxy = Proxy })
                     using (var Client = new HttpClient(Handler) { Timeout = TimeSpan.FromMilliseconds(Timeout) })
@@ -129,209 +214,150 @@ namespace RBX_Alt_Manager.Classes
 
                 if (!string.IsNullOrEmpty(ProxyString))
                 {
+                    // Same local endpoint the old Chromium launcher used.
                     ProxyString = Proxy?.GetProxy(null).Authority ?? ProxyString;
 
                     if (ProxyString.StartsWith("http://") || ProxyString.StartsWith("https://"))
                         ProxyString = ProxyString.Substring(ProxyString.IndexOf("://") + 3);
 
-                    Args.Add($"--proxy-server={ProxyString}");
+                    string Host = ProxyString.Substring(0, ProxyString.LastIndexOf(':'));
+                    int Port = int.Parse(ProxyString.Substring(ProxyString.LastIndexOf(':') + 1));
+
+                    Prefs["network.proxy.type"] = 1;
+                    Prefs["network.proxy.http"] = Host;
+                    Prefs["network.proxy.http_port"] = Port;
+                    Prefs["network.proxy.ssl"] = Host;
+                    Prefs["network.proxy.ssl_port"] = Port;
                 }
             }
 
-            var Options = new LaunchOptions { Headless = false, DefaultViewport = null, Args = Args.ToArray(), IgnoreHTTPSErrors = true };
+            int DriverPort = FreePort();
 
-            await Fetcher.DownloadAsync(BrowserFetcher.DefaultChromiumRevision);
+            Driver = Process.Start(new ProcessStartInfo(GeckoExe, $"--port {DriverPort} --log fatal")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
 
-            browser = (Browser)await new PuppeteerExtra().Use(new StealthPlugin()).LaunchAsync(Options);
-            page = (Page)(await browser.PagesAsync())[0];
+            BaseUrl = $"http://127.0.0.1:{DriverPort}";
 
-            if (Proxy != null) browser.Disconnected += (s, e) => Proxy.Dispose();
+            for (int i = 0; i < 50; i++)
+            {
+                try { await Http.GetAsync(BaseUrl + "/status"); break; } catch { await Task.Delay(100); }
+            }
 
-            await page.SetUserAgentAsync("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Safari/537.36");
-
-            if (Config?.PreNavigateActions != null)
-                foreach (var action in Config.PreNavigateActions)
+            var Capabilities = new JObject
+            {
+                ["capabilities"] = new JObject
                 {
-                    if (!Uri.IsWellFormedUriString(action.Key, UriKind.Absolute)) continue;
-
-                    await page.GoToAsync(action.Key);
-                    await page.EvaluateExpressionAsync(action.Value);
+                    ["alwaysMatch"] = new JObject
+                    {
+                        ["browserName"] = "firefox",
+                        ["acceptInsecureCerts"] = true,
+                        ["moz:firefoxOptions"] = new JObject
+                        {
+                            ["binary"] = Firefox,
+                            ["prefs"] = Prefs
+                        }
+                    }
                 }
-
-            if (Config?.PreNavigateScripts != null)
-                foreach (var script in Config.PreNavigateScripts)
-                    await page.EvaluateExpressionAsync(script);
-
-            if (PostPageCreation != null) try { await PostPageCreation(); } catch { }
-
-            try { await page.GoToAsync(Url, new NavigationOptions { Referer = "https://google.com/", Timeout = 300000 }); } catch { }
-
-            if (!string.IsNullOrEmpty(Script)) await page.EvaluateExpressionAsync(Script);
-
-            page.FrameAttached += Page_FrameAttached;
-
-            if (PostNavigation != null) try { await PostNavigation(page); } catch { }
-
-            if (Config?.PostNavigateScripts != null)
-                foreach (var script in Config.PostNavigateScripts)
-                    await page.EvaluateExpressionAsync(script);
-        }
-
-        public async Task Login(string Username = "", string Password = "", string[] Arguments = null) => await LaunchBrowser("https://roblox.com/login", Arguments: Arguments, PostNavigation: async (page) => await LoginTask(page, Username, Password));
-
-        public async Task LoginTask(Page page, string Username = "", string Password = "")
-        {
-            page.RequestFinished += Page_RequestFinished;
-
-            await page.EvaluateExpressionAsync(@"document.body.classList.remove(""light-theme"");document.body.classList.add(""dark-theme"");");
+            };
 
             try
             {
-                if (!string.IsNullOrEmpty(Username) && await page.WaitForSelectorAsync("#login-username", new WaitForSelectorOptions() { Timeout = 5000 }) != null)
-                    await page.TypeAsync("#login-username", Username);
-                if (!string.IsNullOrEmpty(Password) && await page.WaitForSelectorAsync("#login-password", new WaitForSelectorOptions() { Timeout = 5000 }) != null)
-                    await page.TypeAsync("#login-password", Password);
+                var Session = await Command("POST", "session", Capabilities);
+                SessionId = Session["sessionId"].ToString();
 
-                if (!string.IsNullOrEmpty(Username) && !string.IsNullOrEmpty(Password)) await page.ClickAsync("#login-button");
+                await Command("POST", "window/rect", new JObject { ["x"] = (int)Position.X, ["y"] = (int)Position.Y, ["width"] = (int)Size.X, ["height"] = (int)Size.Y });
+
+                if (PostPageCreation != null) try { await PostPageCreation(); } catch (Exception ex) { Program.Logger.Error($"[Firefox] PostPageCreation failed: {ex}"); }
+
+                try { await Navigate(Url); } catch { }
+
+                if (!string.IsNullOrEmpty(Script)) try { await Execute(Script); } catch { }
+
+                if (PostNavigation != null) try { await PostNavigation(this); } catch { }
+
+                _ = WatchWindow();
+            }
+            catch
+            {
+                Close();
+                throw;
+            }
+        }
+
+        public void Close()
+        {
+            if (Closed) return;
+
+            Closed = true;
+            Proxy?.Dispose();
+
+            try { if (SessionId != null) Command("DELETE", "").Wait(2000); } catch { }
+            try { if (Driver != null && !Driver.HasExited) Driver.Kill(); } catch { }
+        }
+
+        public async Task Login(string Username = "", string Password = "", string[] Arguments = null) => await LaunchBrowser("https://roblox.com/login", Arguments: Arguments, PostNavigation: async (b) => await LoginTask(Username, Password));
+
+        /// <summary>Optionally fills the login form, then waits for the .ROBLOSECURITY cookie and adds the account.</summary>
+        public async Task LoginTask(string Username = "", string Password = "")
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(Username) && !string.IsNullOrEmpty(Password))
+                    await Execute(@"
+                        const [u, p] = arguments;
+                        const fill = (sel, val) => new Promise(res => {
+                            const t = Date.now();
+                            const i = setInterval(() => {
+                                const el = document.querySelector(sel);
+                                if (el || Date.now() - t > 8000) { clearInterval(i); if (el) { const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; s.call(el, val); el.dispatchEvent(new Event('input', { bubbles: true })); } res(); }
+                            }, 200);
+                        });
+                        fill('#login-username', u).then(() => fill('#login-password', p)).then(() => setTimeout(() => { const b = document.querySelector('#login-button'); if (b) b.click(); }, 300));
+                    ", Username, Password);
             }
             catch (Exception ex) { Program.Logger.Error($"An exception was caught while trying to automatically log in: {ex}"); }
+
+            _ = WatchForLogin();
         }
 
-        private async void Page_FrameAttached(object sender, FrameEventArgs e)
+        private async Task WatchForLogin()
         {
-            if (!AccountManager.General.Exists("NopechaKey")) return;
-
-            string APIKey = AccountManager.General.Get<string>("NopechaKey");
-
-            var Start = DateTime.Now;
-
-            while (string.IsNullOrEmpty(e.Frame.Name) && (DateTime.Now - Start).TotalSeconds < 10)
-                await Task.Delay(200);
-
-            if ((DateTime.Now - Start).TotalSeconds > 3) return;
-
-            if (e.Frame.Name == "CaptchaFrame" || e.Frame.Name == "CaptchaFrame2" || e.Frame.Name == "game-core-frame")
+            try
             {
-                using HttpClient client = new HttpClient();
-                try // :|
+                while (!Closed)
                 {
-                    while (browser.IsConnected && !page.IsClosed && !e.Frame.Detached)
+                    await Task.Delay(700);
+
+                    // Remember what was typed so the account is saved with its password.
+                    try
                     {
-                        await Task.Delay(500);
+                        string Typed = (await Execute("const e = document.querySelector('#login-password'); return e ? e.value : null;"))?.ToString();
 
-                        if (e.Frame.QuerySelectorAsync("#app") == null && e.Frame.QuerySelectorAsync("#root") == null) continue;
-
-                        try // :|
-                        {
-                            var VerifyButton = await e.Frame.QuerySelectorAsync("#home_children_button");
-                            var RetryButton = await e.Frame.QuerySelectorAsync("#wrong_children_button");
-
-                            if (VerifyButton == null && await e.Frame.XPathAsync("//*[@id=\"root\"]/div/div[1]/button") is IElementHandle[] VB && VB.Length > 0) VerifyButton = VB[0];
-
-                            if (VerifyButton != null) await VerifyButton.ClickAsync();
-                            else if (RetryButton != null) await RetryButton.ClickAsync();
-
-                            var CaptchaImage = await e.Frame.QuerySelectorAsync("#game_challengeItem_image");
-                            var TaskElement = await e.Frame.XPathAsync("//*[@id=\"game_children_text\"]/h2");
-
-                            if (CaptchaImage == null && await e.Frame.XPathAsync("//*[@id=\"root\"]/div/div[1]/div/div[3]/div/button[1]") is IElementHandle[] CI && CI.Length > 0) CaptchaImage = CI[0];
-                            if (TaskElement.Length < 1) TaskElement = await e.Frame.XPathAsync("//*[@id=\"root\"]/div/div[1]/div/div[1]/h2");
-
-                            if (TaskElement.Length < 1) continue;
-
-                            string TaskString = await e.Frame.EvaluateFunctionAsync<string>("e => e.textContent", TaskElement[0]);
-
-                            if (!string.IsNullOrEmpty(TaskString) && CaptchaImage != null)
-                            {
-                                string Source = await e.Frame.EvaluateFunctionAsync<string>("e => e.src", CaptchaImage);
-
-                                if (string.IsNullOrEmpty(Source) && await e.Frame.EvaluateFunctionAsync<bool>("e => e instanceof HTMLButtonElement", CaptchaImage))
-                                    Source = await e.Frame.EvaluateFunctionAsync<string>("x => new Promise(a=>fetch(x.style.backgroundImage.match(/(?!^)\".*?\"/g)[0].replaceAll('\"', '')).then(e=>e.blob()).then(e=>{const t=new FileReader;t.onload=()=>a(t.result),t.readAsDataURL(e)}))", CaptchaImage);
-
-                                if (string.IsNullOrEmpty(Source)) continue;
-
-                                if (Images.ContainsKey(Source) && !Solved.Contains(Source))
-                                {
-                                    var Response = await client.GetAsync($"https://api.nopecha.com/?key={APIKey}&id={Images[Source]}");
-
-                                    JObject Data = JObject.Parse(await Response.Content.ReadAsStringAsync());
-
-                                    if (Data.ContainsKey("data") && !Data.ContainsKey("error"))
-                                    {
-                                        int CorrectIndex = Array.IndexOf(Data["data"].ToObject<bool[]>(), true);
-                                        var Correct = await e.Frame.XPathAsync($"//*[@id=\"image{CorrectIndex + 1}\"]/a");
-
-                                        if (Correct.Length < 1)
-                                            Correct = await e.Frame.XPathAsync($"//*[@id=\"root\"]/div/div[1]/div/div[3]/div/button[{CorrectIndex + 1}]");
-
-                                        if (Correct != null && Correct.Length > 0)
-                                        {
-                                            try { await e.Frame.EvaluateExpressionAsync($"var x=document.evaluate('//*[@id=\"image{CorrectIndex + 1}\"]/a', document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;x.style.backgroundColor='#00ff00';x.style.opacity='24%'"); } catch { }
-                                            try { await e.Frame.EvaluateExpressionAsync($"var x=document.evaluate('//*[@id=\"root\"]/div/div[1]/div/div[3]/div/button[{CorrectIndex + 1}]', document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;x.style.opacity='60%';setTimeout(()=>{{temp1.style.opacity = '100%';}},3000);"); } catch { }
-
-                                            if (AccountManager.General.Get<bool>("NopechaAutoSolve")) await Correct[0].ClickAsync();
-
-                                            Solved.Add(Source);
-                                        }
-
-                                        await Task.Delay(1800);
-                                    }
-                                }
-                                else
-                                {
-                                    var Response = await client.PostAsync("https://api.nopecha.com/", JsonContent.Create(new { key = APIKey, type = "funcaptcha", task = TaskString, image_data = new string[] { Source.Substring(23) } }));
-                                    Response.EnsureSuccessStatusCode();
-
-                                    JObject data = JObject.Parse(await Response.Content.ReadAsStringAsync());
-
-                                    if (!data.ContainsKey("error") && data.ContainsKey("data"))
-                                    {
-                                        Images.Add(Source, data?["data"]?.Value<string>() ?? "");
-
-                                        await Task.Delay(500);
-                                    }
-                                }
-                            }
-                        }
-                        catch { }
+                        if (!string.IsNullOrEmpty(Typed)) Password = Typed;
                     }
+                    catch (Exception ex) when (ex.Message.Contains("session") || ex.Message.Contains("closed")) { throw; }
+                    catch { }
+
+                    var Cookies = await Command("GET", "cookie") as JArray;
+                    string Token = Cookies?.FirstOrDefault(c => c["name"]?.ToString() == ".ROBLOSECURITY")?["value"]?.ToString();
+
+                    if (string.IsNullOrEmpty(Token)) continue;
+
+                    if (Proxy == null)
+                        AccountManager.AddAccount(Token, Password);
+                    else
+                        AccountManager.AddAccount(Token, Password, (await Execute("return fetch('/my/account/json').then(x => x.text());")).ToString());
+
+                    Password = null;
+                    break;
                 }
-                catch { } // Ignore exceptions
             }
-        }
-
-        private async void Page_RequestFinished(object sender, RequestEventArgs e)
-        {
-            Uri Url = new Uri(e.Request.Url);
-
-            if (e.Request.Response.Status == HttpStatusCode.OK && e.Request.Method == HttpMethod.Post && Url.Host == "auth.roblox.com")
-            {
-                if ((Url.AbsolutePath == "/v2/login" || Url.AbsolutePath == "/v2/signup") && e.Request.PostData != null && Utilities.TryParseJson((string)e.Request.PostData, out JObject LoginData))
-                {
-                    if (LoginData?["password"]?.Value<string>() is string password && !string.IsNullOrEmpty(password) && LoginData?["ctype"].Value<string>() is string loginType && loginType.ToLowerInvariant() == "username")
-                        Password = password;
-
-                    if ((await page.GetCookiesAsync("https://roblox.com/")).FirstOrDefault(Cookie => Cookie.Name == ".ROBLOSECURITY") is CookieParam Cookie)
-                        await AddAccount(Cookie);
-                }
-                else if (Regex.IsMatch(Url.AbsolutePath, "/users/[0-9]+/two-step-verification/login") && (await page.GetCookiesAsync("https://roblox.com/")).FirstOrDefault(Cookie => Cookie.Name == ".ROBLOSECURITY") is CookieParam Cookie)
-                    await AddAccount(Cookie);
-            }
-        }
-
-        private async Task AddAccount(CookieParam SecurityToken)
-        {
-            if (Proxy == null)
-                AccountManager.AddAccount(SecurityToken.Value, Password);
-            else
-            {
-                await page.WaitForNavigationAsync();
-                AccountManager.AddAccount(SecurityToken.Value, Password, await page.EvaluateFunctionAsync<string>("() => { return fetch('/my/account/json').then(x=>x.text()); }"));
-            }
-
-            Password = null;
-
-            await browser.DisposeAsync();
+            catch { } // browser was closed by the user
+            finally { Close(); }
         }
 
         public static void CreateGrid(Vector2 Size)
@@ -468,15 +494,5 @@ namespace RBX_Alt_Manager.Classes
 
             browser.ExecuteScriptAsyncWhenPageLoaded(@"document.body.classList.remove(""light-theme"");document.body.classList.add(""dark-theme"");");
         }
-    }
-
-    internal class BrowserConfig
-    {
-        public Dictionary<string, string> PreNavigateActions;
-
-        public List<string> PreNavigateScripts;
-        public List<string> PostNavigateScripts;
-
-        public List<string> CustomArguments;
     }
 }
