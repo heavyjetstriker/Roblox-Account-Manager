@@ -1527,6 +1527,9 @@ namespace RBX_Alt_Manager
             IniSettings.Save("RAMSettings.ini");
         }
 
+        // Only runs on a real user click (not when the saved state is loaded at startup), so toggling swaps the profile right away.
+        private void FFlagsCheckbox_Click(object sender, EventArgs e) => Task.Run(FFlagsProfile.Apply);
+
         private void FFlagsPathsMenuItem_Click(object sender, EventArgs e) => FFlagsProfile.PickPaths();
 
         private void removeAccountToolStripMenuItem_Click(object sender, EventArgs e)
