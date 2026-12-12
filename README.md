@@ -1,3 +1,7 @@
+> **Personal fork.** This is my own personal-use copy of [ic3w0lf22/Roblox-Account-Manager](https://github.com/ic3w0lf22/Roblox-Account-Manager), kept simple for myself. Not affiliated with or supported by the original author. Licensed under GPL-3.0 like the original.
+>
+> **Building:** Windows only. Install Visual Studio 2022 (Community is free) with the ".NET desktop development" workload and the .NET Framework 4.7.2 targeting pack. Open `RBX Alt Manager.sln`, let NuGet restore packages, pick `Release | x86`, and build.
+
 [![Download](https://img.shields.io/github/v/release/ic3w0lf22/Roblox-Account-Manager)](https://github.com/ic3w0lf22/Roblox-Account-Manager/releases/latest)
 [![Latest Downloads](https://img.shields.io/github/downloads/ic3w0lf22/Roblox-Account-Manager/latest/total)](https://github.com/ic3w0lf22/Roblox-Account-Manager/releases)
 [![Discord](https://img.shields.io/discord/871845273800957982?label=Discord)](https://discord.gg/MsEH7smXY8)
