@@ -692,8 +692,7 @@ namespace RBX_Alt_Manager
             else
                 ArgumentsB.Visible = true;
 
-            if (General.Get<bool>("HideUsernames"))
-                HideUsernamesCheckbox.Checked = true;
+            FFlagsCheckbox.Checked = General.Get<bool>("FFlagsEnabled");
 
             if (false && General.Get<bool>("CheckForUpdates")) // personal fork: update checks disabled (would pull upstream releases)
             {
@@ -1557,16 +1556,13 @@ namespace RBX_Alt_Manager
             ServerListForm.Left = Right;
         }
 
-        private void HideUsernamesCheckbox_CheckedChanged(object sender, EventArgs e)
+        private void FFlagsCheckbox_CheckedChanged(object sender, EventArgs e)
         {
-            General.Set("HideUsernames", HideUsernamesCheckbox.Checked ? "true" : "false");
-
-            AccountsView.BeginUpdate();
-
-            Username.Width = HideUsernamesCheckbox.Checked ? 0 : (int)(120 * Program.Scale);
-
-            AccountsView.EndUpdate();
+            General.Set("FFlagsEnabled", FFlagsCheckbox.Checked ? "true" : "false");
+            IniSettings.Save("RAMSettings.ini");
         }
+
+        private void FFlagsPathsMenuItem_Click(object sender, EventArgs e) => FFlagsProfile.PickPaths();
 
         private void removeAccountToolStripMenuItem_Click(object sender, EventArgs e)
         {
