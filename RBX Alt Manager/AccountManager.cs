@@ -2075,7 +2075,14 @@ namespace RBX_Alt_Manager
             SettingsForm.Left = Right;
         }
 
-        private void HistoryIcon_MouseHover(object sender, EventArgs e) => RGForm.ShowForm();
+        private GamePickerForm GPForm;
+
+        private void HistoryIcon_MouseHover(object sender, EventArgs e)
+        {
+            if (GPForm == null || GPForm.IsDisposed) GPForm = new GamePickerForm();
+
+            GPForm.ShowPicker();
+        }
 
         private void ShuffleIcon_Click(object sender, EventArgs e)
         {

@@ -771,7 +771,7 @@ namespace RBX_Alt_Manager
             this.HistoryIcon.SizeMode = System.Windows.Forms.PictureBoxSizeMode.Zoom;
             this.HistoryIcon.TabIndex = 1003;
             this.HistoryIcon.TabStop = false;
-            this.HistoryIcon.MouseHover += new System.EventHandler(this.HistoryIcon_MouseHover);
+            this.HistoryIcon.Click += new System.EventHandler(this.HistoryIcon_MouseHover);
             // 
             // PasswordPanel
             // 
