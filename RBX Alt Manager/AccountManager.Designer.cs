@@ -464,6 +464,7 @@ namespace RBX_Alt_Manager
             this.FFlagsPathsMenuItem.Click += new System.EventHandler(this.FFlagsPathsMenuItem_Click);
             this.FFlagsCheckbox.UseVisualStyleBackColor = true;
             this.FFlagsCheckbox.CheckedChanged += new System.EventHandler(this.FFlagsCheckbox_CheckedChanged);
+            this.FFlagsCheckbox.Click += new System.EventHandler(this.FFlagsCheckbox_Click);
             // 
             // BrowserButton
             // 

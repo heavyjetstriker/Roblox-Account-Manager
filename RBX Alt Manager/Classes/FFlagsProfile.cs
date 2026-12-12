@@ -13,6 +13,7 @@ namespace RBX_Alt_Manager.Classes
     public static class FFlagsProfile
     {
         private static readonly object Lock = new object();
+        private static string LastApplied; // in memory only, so every app start re-imports once (the driver profile may have been changed outside the manager)
 
         public static bool Enabled => AccountManager.General.Get<bool>("FFlagsEnabled");
 
@@ -58,12 +59,19 @@ namespace RBX_Alt_Manager.Classes
 
                     string Key = On + "|" + Nip + "|" + File.GetLastWriteTimeUtc(Nip).Ticks;
 
-                    if (AccountManager.General.Get<string>("FFlagsLastApplied") == Key) return; // nothing changed since the last import
+                    if (LastApplied == Key) return; // nothing changed since the last import
+
+                    // Profile Inspector needs admin to write driver profiles. If we aren't elevated, ask for it (UAC prompt, only when the profile actually changes).
+                    bool Elevated;
+                    using (var Identity = System.Security.Principal.WindowsIdentity.GetCurrent())
+                        Elevated = new System.Security.Principal.WindowsPrincipal(Identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
 
                     ProcessStartInfo Info = new ProcessStartInfo(Exe, $"-silentImport \"{Nip}\"")
                     {
-                        UseShellExecute = false,
+                        UseShellExecute = !Elevated,
+                        Verb = Elevated ? "" : "runas",
                         CreateNoWindow = true,
+                        WindowStyle = ProcessWindowStyle.Hidden,
                         WorkingDirectory = Path.GetDirectoryName(Exe)
                     };
 
@@ -78,12 +86,11 @@ namespace RBX_Alt_Manager.Classes
                         if (Proc.ExitCode != 0) throw new Exception("Profile Inspector exited with code " + Proc.ExitCode + ".");
                     }
 
-                    AccountManager.General.Set("FFlagsLastApplied", Key);
-                    AccountManager.IniSettings.Save("RAMSettings.ini");
+                    LastApplied = Key;
                 }
                 catch (Exception x)
                 {
-                    string Extra = x is Win32Exception ? "\n\nProfile Inspector may need admin rights: try running this manager as administrator." : "";
+                    string Extra = x is Win32Exception ? "\n\nProfile Inspector needs admin rights: accept the UAC prompt, or run this manager as administrator." : "";
                     try { Program.Logger.Error($"FFlags profile import failed: {x}"); } catch { }
                     MessageBox.Show("FFlags profile import failed: " + x.Message + Extra + "\n\nRoblox will still launch.", "FFlags", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
