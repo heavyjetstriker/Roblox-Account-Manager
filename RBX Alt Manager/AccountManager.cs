@@ -263,6 +263,14 @@ namespace RBX_Alt_Manager
 
         private static ReadOnlyMemory<byte> PasswordHash; // Store the hash after the data is successfully decrypted so we can encrypt again.
 
+        // Files shorter than the header used to crash here (ReadOnlySpan out of range).
+        private static bool HasRAMHeader(byte[] Data) =>
+            Data != null && Data.Length >= Cryptography.RAMHeader.Length && new ReadOnlySpan<byte>(Data, 0, Cryptography.RAMHeader.Length).SequenceEqual(Cryptography.RAMHeader);
+
+        // JSON "null" or null entries in the list used to crash the view/tabs code with a NullReferenceException.
+        private static List<Account> ParseAccounts(string Json) =>
+            JsonConvert.DeserializeObject<List<Account>>(Json)?.Where(a => a != null).ToList() ?? new List<Account>();
+
         private void LoadAccounts(byte[] Hash = null)
         {
             bool EnteredPassword = false;
@@ -270,9 +278,7 @@ namespace RBX_Alt_Manager
 
             if (Data.Length > 0)
             {
-                var Header = new ReadOnlySpan<byte>(Data, 0, Cryptography.RAMHeader.Length);
-
-                if (Header.SequenceEqual(Cryptography.RAMHeader))
+                if (HasRAMHeader(Data))
                 {
                     if (Hash == null)
                     {
@@ -287,17 +293,17 @@ namespace RBX_Alt_Manager
                     }
 
                     Data = Cryptography.Decrypt(Data, Hash);
-                    AccountsList = JsonConvert.DeserializeObject<List<Account>>(Encoding.UTF8.GetString(Data));
+                    AccountsList = ParseAccounts(Encoding.UTF8.GetString(Data));
                     PasswordHash = new ReadOnlyMemory<byte>(ProtectedData.Protect(Hash, Array.Empty<byte>(), DataProtectionScope.CurrentUser));
 
                     PasswordPanel.Visible = false;
                     EnteredPassword = true;
                 }
                 else
-                    try { AccountsList = JsonConvert.DeserializeObject<List<Account>>(Encoding.UTF8.GetString(ProtectedData.Unprotect(Data, Entropy, DataProtectionScope.CurrentUser))); }
+                    try { AccountsList = ParseAccounts(Encoding.UTF8.GetString(ProtectedData.Unprotect(Data, Entropy, DataProtectionScope.CurrentUser))); }
                     catch (CryptographicException e)
                     {
-                        try { AccountsList = JsonConvert.DeserializeObject<List<Account>>(Encoding.UTF8.GetString(Data)); }
+                        try { AccountsList = ParseAccounts(Encoding.UTF8.GetString(Data)); }
                         catch
                         {
                             File.WriteAllBytes(SaveFilePath + ".bak", Data);
@@ -311,9 +317,7 @@ namespace RBX_Alt_Manager
 
             if (!EnteredPassword && AccountsList.Count == 0 && File.Exists($"{SaveFilePath}.backup") && File.ReadAllBytes($"{SaveFilePath}.backup") is byte[] BackupData && BackupData.Length > 0)
             {
-                var Header = new ReadOnlySpan<byte>(BackupData, 0, Cryptography.RAMHeader.Length);
-
-                if (Header.SequenceEqual(Cryptography.RAMHeader) && MessageBox.Show("The existing backup file is password-locked, would you like to attempt to load it?", "Roblox Account Manager", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                if (HasRAMHeader(BackupData) && MessageBox.Show("The existing backup file is password-locked, would you like to attempt to load it?", "Roblox Account Manager", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                 {
                     if (File.Exists(SaveFilePath))
                     {
@@ -335,15 +339,17 @@ namespace RBX_Alt_Manager
                     {
                         string Decoded = Encoding.UTF8.GetString(ProtectedData.Unprotect(BackupData, Entropy, DataProtectionScope.CurrentUser));
 
-                        AccountsList = JsonConvert.DeserializeObject<List<Account>>(Decoded);
+                        AccountsList = ParseAccounts(Decoded);
                     }
                     catch
                     {
-                        try { AccountsList = JsonConvert.DeserializeObject<List<Account>>(Encoding.UTF8.GetString(BackupData)); }
-                        catch { MessageBox.Show("Failed to load backup file!", "Roblox Account Manager", MessageBoxButtons.OKCancel, MessageBoxIcon.Error); }
+                        try { AccountsList = ParseAccounts(Encoding.UTF8.GetString(BackupData)); }
+                        catch (Exception e) { MessageBox.Show($"Failed to load backup file!\n\n{e.Message}", "Roblox Account Manager", MessageBoxButtons.OK, MessageBoxIcon.Error); }
                     }
                 }
             }
+
+            AccountsList ??= new List<Account>();
 
             AccountsView.SetObjects(AccountsList);
             RefreshView();
