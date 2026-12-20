@@ -870,15 +870,19 @@ namespace RBX_Alt_Manager
         {
             RecentGames = new List<Game>();
 
-            if (File.Exists(RecentGamesFilePath))
+            if (!File.Exists(RecentGamesFilePath)) return;
+
+            try
             {
-                List<Game> Games = JsonConvert.DeserializeObject<List<Game>>(File.ReadAllText(RecentGamesFilePath));
+                // An empty/"null"/corrupt recent games file used to crash the whole app on startup (async void).
+                List<Game> Games = JsonConvert.DeserializeObject<List<Game>>(File.ReadAllText(RecentGamesFilePath))?.Where(g => g != null).ToList() ?? new List<Game>();
 
                 RGForm.LoadGames(Games);
 
                 foreach (Game RG in Games)
                     await AddRecentGame(RG, true);
             }
+            catch (Exception x) { Program.Logger.Error($"Failed to load recent games: {x}"); }
         }
 
         private async Task AddRecentGame(Game RG, bool Loading = false)
