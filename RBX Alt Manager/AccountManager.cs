@@ -812,8 +812,10 @@ namespace RBX_Alt_Manager
                 {
                     int Count = 0;
 
-                    foreach (var Account in AccountsList)
+                    foreach (var Account in AccountsList.ToList())
                     {
+                        try // personal fork: a failure here used to kill the app (async void timer callback)
+                        {
                         if (Account.GetField("NoCookieRefresh") != "true" && (DateTime.Now - Account.LastUse).TotalDays > 20 && (DateTime.Now - Account.LastAttemptedRefresh).TotalDays >= 7)
                         {
                             Program.Logger.Info($"Attempting to refresh {Account.Username} | Last Use: {Account.LastUse}");
@@ -824,6 +826,8 @@ namespace RBX_Alt_Manager
 
                             await Task.Delay(5000);
                         }
+                        }
+                        catch (Exception x) { Program.Logger.Error($"Auto cookie refresh failed: {x}"); }
                     };
                 };
             }
@@ -875,7 +879,7 @@ namespace RBX_Alt_Manager
             try
             {
                 // An empty/"null"/corrupt recent games file used to crash the whole app on startup (async void).
-                List<Game> Games = JsonConvert.DeserializeObject<List<Game>>(File.ReadAllText(RecentGamesFilePath))?.Where(g => g != null).ToList() ?? new List<Game>();
+                List<Game> Games = JsonConvert.DeserializeObject<List<Game>>(File.ReadAllText(RecentGamesFilePath))?.Where(g => g?.Details != null).ToList() ?? new List<Game>();
 
                 RGForm.LoadGames(Games);
 
@@ -893,13 +897,13 @@ namespace RBX_Alt_Manager
 
             while (RecentGames.Count > General.Get<int>("MaxRecentGames"))
             {
-                this.InvokeIfRequired(() => PlaceID.AutoCompleteCustomSource.Remove(RecentGames[0].Details?.filteredName));
+                this.InvokeIfRequired(() => PlaceID.AutoCompleteCustomSource.Remove(RecentGames[0].Details?.filteredName ?? string.Empty));
                 RecentGames.RemoveAt(0);
             }
 
             RecentGames.Add(RG);
 
-            this.InvokeIfRequired(() => PlaceID.AutoCompleteCustomSource.Add(RG.Details.filteredName));
+            this.InvokeIfRequired(() => PlaceID.AutoCompleteCustomSource.Add(RG.Details?.filteredName ?? string.Empty));
 
             if (!Loading)
             {
@@ -2122,7 +2126,7 @@ namespace RBX_Alt_Manager
 
         private void AccountsView_Scroll(object sender, ScrollEventArgs e)
         {
-            if (PresenceCancellationToken != null || !General.Get<bool>("ShowPresence"))
+            if (PresenceCancellationToken != null && !General.Get<bool>("ShowPresence"))
                 PresenceCancellationToken.Cancel();
 
             PresenceCancellationToken = new CancellationTokenSource();
@@ -2140,6 +2144,12 @@ namespace RBX_Alt_Manager
         }
 
         private async Task UpdatePresence()
+        {
+            try { await UpdatePresenceInternal(); } // personal fork: called from an async void timer callback, so never let it throw
+            catch (Exception x) { Program.Logger.Error($"UpdatePresence failed: {x}"); }
+        }
+
+        private async Task UpdatePresenceInternal()
         {
             if (!General.Get<bool>("ShowPresence")) return;
 
