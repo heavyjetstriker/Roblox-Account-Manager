@@ -55,6 +55,29 @@ namespace RBX_Alt_Manager
         private static readonly Mutex mutex = new Mutex(true, "{93b3858f-3dac-4dc0-99cb-0476efc5adce}");
 #endif
 
+        private static string CrashLogPath => Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "crash.log");
+
+        private static void WriteCrashLog(Exception ex, string Kind)
+        {
+            try
+            {
+                Logger.Fatal(Kind, ex);
+                File.AppendAllText(CrashLogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {Kind}\r\n{ex}\r\n\r\n");
+            }
+            catch { }
+        }
+
+        private static void ReportCrash(Exception ex, bool Fatal)
+        {
+            WriteCrashLog(ex, Fatal ? "Fatal crash" : "Unhandled exception");
+
+            try
+            {
+                MessageBox.Show($"Roblox Account Manager hit an error{(Fatal ? " and has to close" : "")}.\n\n{ex?.GetType().Name}: {ex?.Message}\n\nFull details were saved to:\n{CrashLogPath}", "Roblox Account Manager", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            catch { }
+        }
+
         [STAThread]
         static void Main(params string[] Arguments)
         {
@@ -133,6 +156,12 @@ namespace RBX_Alt_Manager
             }
 
             Application.ApplicationExit += (s, e) => Closed = true;
+
+            // personal fork: show and log crashes instead of closing silently (crash.log next to the exe)
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) => ReportCrash(e.Exception, false);
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => ReportCrash(e.ExceptionObject as Exception, true);
+            TaskScheduler.UnobservedTaskException += (s, e) => { WriteCrashLog(e.Exception, "Unobserved task exception"); e.SetObserved(); };
 
             if (!File.Exists(Path.Combine(Environment.CurrentDirectory, "RAMTheme.ini")))
                 File.WriteAllText(Path.Combine(Environment.CurrentDirectory, "RAMTheme.ini"), Resources.DefaultTheme);
