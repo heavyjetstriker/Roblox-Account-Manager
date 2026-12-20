@@ -27,11 +27,15 @@ namespace RBX_Alt_Manager.Classes
             {
                 await Game.WaitForDetails();
 
-                if (Disposing) return;
+                if (Disposing || IsDisposed) return;
 
-                this.InvokeIfRequired(() => GameName.Text = Game.Details.name);
-                
-                GameImage.LoadAsync(Game.ImageUrl);
+                try
+                {
+                    this.InvokeIfRequired(() => GameName.Text = Game.Details?.name ?? "Unknown");
+
+                    if (!string.IsNullOrEmpty(Game.ImageUrl)) this.InvokeIfRequired(() => GameImage.LoadAsync(Game.ImageUrl));
+                }
+                catch { }
             });
         }
 

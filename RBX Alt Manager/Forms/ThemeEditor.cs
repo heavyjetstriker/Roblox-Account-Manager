@@ -95,6 +95,13 @@ namespace RBX_Alt_Manager.Forms
             }
         }
 
+        // personal fork: a bad colour in RAMTheme.ini used to crash the app on startup
+        private static Color SafeColor(string Html, Color Fallback)
+        {
+            try { return ColorTranslator.FromHtml(Html); }
+            catch { return Fallback; }
+        }
+
         public static void LoadTheme()
         {
             ThemeIni ??= File.Exists(Path.Combine(Environment.CurrentDirectory, "RAMTheme.ini")) ? new IniFile("RAMTheme.ini") : new IniFile();
@@ -105,26 +112,26 @@ namespace RBX_Alt_Manager.Forms
 
             // if (!Theme.Exists("DisableCustomTabs")) { Theme.Set("DisableCustomTabs", "false"); ThemeIni.Save("RAMTheme.ini"); }
 
-            if (Theme.Exists("AccountsBG")) AccountBackground = ColorTranslator.FromHtml(Theme.Get("AccountsBG"));
-            if (Theme.Exists("AccountsFG")) AccountForeground = ColorTranslator.FromHtml(Theme.Get("AccountsFG"));
+            if (Theme.Exists("AccountsBG")) AccountBackground = SafeColor(Theme.Get("AccountsBG"), AccountBackground);
+            if (Theme.Exists("AccountsFG")) AccountForeground = SafeColor(Theme.Get("AccountsFG"), AccountForeground);
 
-            if (Theme.Exists("ButtonsBG")) ButtonsBackground = ColorTranslator.FromHtml(Theme.Get("ButtonsBG"));
-            if (Theme.Exists("ButtonsFG")) ButtonsForeground = ColorTranslator.FromHtml(Theme.Get("ButtonsFG"));
-            if (Theme.Exists("ButtonsBC")) ButtonsBorder = ColorTranslator.FromHtml(Theme.Get("ButtonsBC"));
+            if (Theme.Exists("ButtonsBG")) ButtonsBackground = SafeColor(Theme.Get("ButtonsBG"), ButtonsBackground);
+            if (Theme.Exists("ButtonsFG")) ButtonsForeground = SafeColor(Theme.Get("ButtonsFG"), ButtonsForeground);
+            if (Theme.Exists("ButtonsBC")) ButtonsBorder = SafeColor(Theme.Get("ButtonsBC"), ButtonsBorder);
             if (Theme.Exists("ButtonStyle") && Enum.TryParse(Theme.Get("ButtonStyle"), out FlatStyle BS)) ButtonStyle = BS;
 
-            if (Theme.Exists("FormsBG")) FormsBackground = ColorTranslator.FromHtml(Theme.Get("FormsBG"));
-            if (Theme.Exists("FormsFG")) FormsForeground = ColorTranslator.FromHtml(Theme.Get("FormsFG"));
+            if (Theme.Exists("FormsBG")) FormsBackground = SafeColor(Theme.Get("FormsBG"), FormsBackground);
+            if (Theme.Exists("FormsFG")) FormsForeground = SafeColor(Theme.Get("FormsFG"), FormsForeground);
             if (Theme.Exists("DarkTopBar") && bool.TryParse(Theme.Get("DarkTopBar"), out bool DarkTopBar)) UseDarkTopBar = DarkTopBar;
             if (Theme.Exists("ShowHeaders") && bool.TryParse(Theme.Get("ShowHeaders"), out bool bShowHeaders)) ShowHeaders = bShowHeaders;
 
-            if (Theme.Exists("TextBoxesBG")) TextBoxesBackground = ColorTranslator.FromHtml(Theme.Get("TextBoxesBG"));
-            if (Theme.Exists("TextBoxesFG")) TextBoxesForeground = ColorTranslator.FromHtml(Theme.Get("TextBoxesFG"));
-            if (Theme.Exists("TextBoxesBC")) TextBoxesBorder = ColorTranslator.FromHtml(Theme.Get("TextBoxesBC"));
+            if (Theme.Exists("TextBoxesBG")) TextBoxesBackground = SafeColor(Theme.Get("TextBoxesBG"), TextBoxesBackground);
+            if (Theme.Exists("TextBoxesFG")) TextBoxesForeground = SafeColor(Theme.Get("TextBoxesFG"), TextBoxesForeground);
+            if (Theme.Exists("TextBoxesBC")) TextBoxesBorder = SafeColor(Theme.Get("TextBoxesBC"), TextBoxesBorder);
 
             if (Theme.Exists("TextBoxesBG") && !Theme.Exists("LabelsTransparent")) LabelTransparent = false; // support old themes
-            if (Theme.Exists("LabelsBC")) LabelBackground = ColorTranslator.FromHtml(Theme.Get("LabelsBC")); else LabelBackground = TextBoxesBackground;
-            if (Theme.Exists("LabelsFC")) LabelForeground = ColorTranslator.FromHtml(Theme.Get("LabelsFC")); else LabelForeground = TextBoxesForeground;
+            if (Theme.Exists("LabelsBC")) LabelBackground = SafeColor(Theme.Get("LabelsBC"), LabelBackground); else LabelBackground = TextBoxesBackground;
+            if (Theme.Exists("LabelsFC")) LabelForeground = SafeColor(Theme.Get("LabelsFC"), LabelForeground); else LabelForeground = TextBoxesForeground;
             if (Theme.Exists("LabelsTransparent") && bool.TryParse(Theme.Get("LabelsTransparent"), out bool bLabelTransparent)) LabelTransparent = bLabelTransparent;
 
             if (!Theme.Exists("LightImages")) Theme.Set("LightImages", FormsBackground.GetBrightness() < 0.5 ? "true" : "false");

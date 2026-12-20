@@ -90,10 +90,18 @@ namespace RBX_Alt_Manager
         /// <returns></returns>
         public T Get<T>(string name)
         {
-            if (_properties.ContainsKey(name))
-                return (T)Convert.ChangeType(_properties[name].Value, typeof(T), CultureInfo.InvariantCulture);
+            if (!_properties.ContainsKey(name)) return default(T);
 
-            return default(T);
+            string Value = _properties[name].Value?.Trim();
+
+            try
+            {
+                if (typeof(T) == typeof(bool) && (Value == "1" || Value == "0")) return (T)(object)(Value == "1");
+                if ((typeof(T) == typeof(float) || typeof(T) == typeof(double) || typeof(T) == typeof(decimal)) && Value != null) Value = Value.Replace(',', '.');
+
+                return (T)Convert.ChangeType(Value, typeof(T), CultureInfo.InvariantCulture);
+            }
+            catch { return default(T); } // personal fork: a bad/hand-edited ini value used to crash the app on startup
         }
 
         /// <summary>
